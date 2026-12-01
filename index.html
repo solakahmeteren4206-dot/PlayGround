@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Komşunun Anahtarı</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080a10;font-family:system-ui,-apple-system,sans-serif;color:#fff;touch-action:none}canvas{display:block;width:100%;height:100%}
+#hud{position:absolute;inset:0;pointer-events:none}#top{position:absolute;left:18px;right:18px;top:14px;display:flex;justify-content:space-between;align-items:flex-start;text-shadow:0 2px 4px #000}.pill{background:rgba(11,15,24,.82);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:9px 12px;font-size:13px}.danger{color:#ffb0aa}.objectives{line-height:1.7}#key{color:#ffe47a}#stealth{width:120px;height:7px;border-radius:5px;background:#263040;overflow:hidden;margin-top:7px}#stealth i{display:block;width:0;height:100%;background:#f34c42;transition:.15s}
+#interact{position:absolute;left:50%;bottom:28%;transform:translateX(-50%);background:#f2d06b;color:#20202b;font-weight:900;border-radius:10px;padding:10px 16px;display:none;box-shadow:0 6px 20px #000}
+#intro,#win,#caught{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,rgba(5,8,14,.95),rgba(15,25,38,.88));z-index:20}.card{text-align:center;width:min(560px,calc(100% - 32px));border:1px solid rgba(255,255,255,.13);background:rgba(13,18,28,.92);border-radius:22px;padding:34px 28px;box-shadow:0 30px 80px #000}.card h1{font-size:clamp(38px,8vw,72px);margin:0 0 8px;letter-spacing:-4px}.card h1 span{color:#d9a91e}.card p{color:#b9c2d1;line-height:1.6}.card button{margin-top:12px;border:0;border-radius:12px;padding:14px 22px;background:#dfb52a;color:#171923;font-weight:900;font-size:16px;cursor:pointer}.card button:active{transform:scale(.96)}
+#win,#caught{display:none}.controls{display:none}@media(pointer:coarse){.controls{display:block}.stick{position:absolute;left:22px;bottom:22px;width:118px;height:118px;border-radius:50%;background:rgba(20,27,39,.48);border:1px solid rgba(255,255,255,.15);pointer-events:auto}.stick i{position:absolute;width:54px;height:54px;left:32px;top:32px;border-radius:50%;background:rgba(238,240,245,.35)}.action{position:absolute;right:24px;bottom:36px;width:82px;height:82px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(223,181,42,.72);font-weight:900;color:#151720;pointer-events:auto} } 
+#fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .8s} </style>
+</head>
+<body>
+<canvas id="game"></canvas><div id="hud"><div id="top"><div class="pill objectives"><div id="task">ANAHTARI BUL</div><div id="key">Anahtarlar: 0/3</div></div><div class="pill"><b>MERAK</b><div id="stealth"><i id="alertbar"></i></div></div></div><div id="interact">E ETKİLEŞ</div><div id="fade"></div></div>
+<div id="intro"><div class="card"><h1>KOMŞUNUN <span>ANAHTARI</span></h1><p>Komşunun evine gizlice gir. Üç anahtarı bul, çatı kapısını aç.<br>Fısıltıya, cam seslerine ve dikkatli komşuya karşı dikkatli ol.</p><button id="start">GÖREVE BAŞLA</button></div></div>
+<div id="caught"><div class="card"><h1>YAKALANDIN</h1><p>Komşu seni odada ararken kovaladı.</p><button onclick="location.reload()">TEKRAR DENE</button></div></div>
+<div id="win"><div class="card"><h1>EVİNDEN ÇIKTIN</h1><p>Üç anahtarı buldun ve çatı kapısından kaçtın.</p><button onclick="location.reload()">YENİDEN OYNAT</button></div></div>
+<div class="controls"><div class="stick" id="stick"><i id="knob"></i></div><button class="action" id="action">ETKİLEŞ</button></div>
+<script>
+const c=document.getElementById('game'),ctx=c.getContext('2d');let W,H,dpr=Math.min(devicePixelRatio||1,2);function resize(){W=c.clientWidth;H=c.clientHeight;c.width=W*dpr;c.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}addEventListener('resize',resize);resize();
+const keys={};addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+const pad={x:0,y:0};let touchId=null;const stick=document.getElementById('stick'),knob=document.getElementById('knob');stick.addEventListener('touchstart',e=>{touchId=e.changedTouches[0].identifier},{passive:true});stick.addEventListener('touchmove',e=>{for(const t of e.changedTouches)if(t.identifier===touchId){const r=stick.getBoundingClientRect();pad.x=(t.clientX-(r.left+r.width/2))/45;pad.y=(t.clientY-(r.top+r.height/2))/45;let l=Math.hypot(pad.x,pad.y);if(l>1){pad.x/=l;pad.y/=l}knob.style.transform=`translate(${pad.x*30}px,${pad.y*30}px)`;}},{passive:true});stick.addEventListener('touchend',()=>{pad.x=pad.y=0;knob.style.transform=''});
+document.getElementById('action').addEventListener('touchstart',e=>{e.preventDefault();actionPressed=true}, {passive:false});let actionPressed=false;
+const world={w:1000,h:720};const player={x:135,y:610,r:15,angle:0,walk:0};const neighbor={x:760,y:190,r:18,angle:0,alert:0,route:0};let collected=0,started=false,won=false,caught=false,last=0,noise=0;
+const walls=[{x:0,y:0,w:1000,h:35},{x:0,y:685,w:1000,h:35},{x:0,y:35,w:35,h:650},{x:965,y:35,w:35,h:650},{x:35,y:300,w:250,h:28},{x:285,y:300,w:28,h:170},{x:285,y:442,w:260,h:28},{x:517,y:300,w:28,h:170},{x:517,y:300,w:160,h:28},{x:645,y:328,w:28,h:62},{x:645,y:485,w:320,h:28},{x:35,y:150,w:230,h:28},{x:235,y:178,w:28,h:122},{x:35,y:550,w:180,h:28},{x:215,y:470,w:28,h:108}];
+const keyspots=[{x:180,y:220,taken:false,name:'GARAJ'},{x:570,y:590,taken:false,name:'MUTFAK'},{x:830,y:390,taken:false,name:'TAMİR ODASI'}];const exit={x:875,y:105,r:32};let nearest=null;
+function rectHit(x,y,r){if(x-r<35||x+r>965||y-r<35||y+r>685)return true;for(const w of walls)if(x+r>w.x&&x-r<w.x+w.w&&y+r>w.y&&y-r<w.y+w.h)return true;return false}
+function lineBlocked(ax,ay,bx,by){for(let i=0;i<=30;i++){let t=i/30,x=ax+(bx-ax)*t,y=ay+(by-ay)*t;if(rectHit(x,y,2))return true}return false}
+function interact(){if(!started||won||caught)return;for(const k of keyspots)if(!k.taken&&Math.hypot(player.x-k.x,player.y-k.y)<52){k.taken=true;collected++;noise=1;return}if(collected===3&&Math.hypot(player.x-exit.x,player.y-exit.y)<60){won=true;document.getElementById('fade').style.opacity=1;setTimeout(()=>document.getElementById('win').style.display='flex',700)}}
+function update(dt){if(!started||won||caught)return;let ax=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+pad.x,ay=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)+pad.y;let l=Math.hypot(ax,ay);if(l>1){ax/=l;ay/=l}if(l>.05){let nx=player.x+ax*150*dt,ny=player.y;if(!rectHit(nx,ny,player.r))player.x=nx;if(!rectHit(player.x,ny,player.r))player.y=ny;player.angle=Math.atan2(ay,ax);player.walk+=dt*10}if((keys.e||actionPressed)&&!update.actionLock){interact();update.actionLock=true;setTimeout(()=>update.actionLock=false,300)}actionPressed=false;
+for(const k of keyspots){if(!k.taken&&Math.hypot(player.x-k.x,player.y-k.y)<52){nearest=k.name;break}else nearest=null}if(collected===3&&Math.hypot(player.x-exit.x,player.y-exit.y)<60)nearest='ÇATI KAPISI';
+document.getElementById('interact').style.display=nearest?'block':'none';document.getElementById('key').textContent=`Anahtarlar: ${collected}/3`;
+noise=Math.max(0,noise-dt*.12);const dist=Math.hypot(player.x-neighbor.x,player.y-neighbor.y);if(dist<260&&!lineBlocked(player.x,player.y,neighbor.x,neighbor.y)){neighbor.alert+=dt*(player.walk>0?(.35+noise*.5):.14)}else neighbor.alert-=dt*.18;neighbor.alert=Math.max(0,Math.min(1,neighbor.alert));document.getElementById('alertbar').style.width=(neighbor.alert*100)+'%';
+if(neighbor.alert>.92){caught=true;document.getElementById('caught').style.display='flex'}neighbor.route+=dt*(neighbor.alert>.2?0.55:0.25);let tx,ty;if(neighbor.alert>.35){tx=player.x;ty=player.y}else{const pts=[[720,180],[870,220],[820,420],[560,550],[450,650],[180,620],[140,240]];let p=pts[Math.floor(neighbor.route)%pts.length];tx=p[0];ty=p[1]}let dx=tx-neighbor.x,dy=ty-neighbor.y,l2=Math.hypot(dx,dy);if(l2>3){let nx=neighbor.x+dx/l2*55*dt,ny=neighbor.y+dy/l2*55*dt;if(!rectHit(nx,neighbor.y,neighbor.r))neighbor.x=nx;if(!rectHit(neighbor.x,ny,neighbor.r))neighbor.y=ny;neighbor.angle=Math.atan2(dy,dx)}if(Math.hypot(player.x-neighbor.x,player.y-neighbor.y)<34){caught=true;document.getElementById('caught').style.display='flex'} }
+function draw(){ctx.clearRect(0,0,W,H);let sx=W/world.w,sy=H/world.h,scale=Math.min(sx,sy),ox=(W-world.w*scale)/2,oy=(H-world.h*scale)/2;ctx.save();ctx.translate(ox,oy);ctx.scale(scale,scale);
+// floor
+ctx.fillStyle='#20243a';ctx.fillRect(0,0,1000,720);ctx.fillStyle='#24283f';for(let y=35;y<685;y+=60)for(let x=35;x<965;x+=60)ctx.fillRect(x+(y/60%2)*30,y,28,28);
+// subtle outside gloom
+ctx.fillStyle='#151827';ctx.fillRect(0,0,1000,35);ctx.fillRect(965,35,35,650);ctx.fillRect(0,685,1000,35);
+ctx.fillStyle='#30364e';for(const w of walls){ctx.fillRect(w.x,w.y,w.w,w.h);ctx.fillStyle='#3e455e';ctx.fillRect(w.x,w.y,w.w,5);ctx.fillStyle='#30364e'}
+// rooms props
+ctx.fillStyle='#75502d';ctx.fillRect(70,70,130,38);ctx.fillStyle='#a66d38';ctx.fillRect(80,78,110,22);ctx.fillStyle='#4b3b54';ctx.fillRect(780,548,130,48);ctx.fillStyle='#6d5979';ctx.fillRect(792,558,106,28);ctx.fillStyle='#303b50';ctx.fillRect(690,70,130,18);
+// windows
+ctx.fillStyle='#7fa0b6';ctx.fillRect(420,39,120,18);ctx.fillStyle='#9fc4d2';ctx.fillRect(428,43,104,8);ctx.fillStyle='#7fa0b6';ctx.fillRect(40,390,18,100);
+// exit
+ctx.fillStyle='#d3ad35';ctx.beginPath();ctx.arc(exit.x,exit.y,exit.r,0,Math.PI*2);ctx.fill();ctx.fillStyle='#1a2030';ctx.beginPath();ctx.arc(exit.x,exit.y,18,0,Math.PI*2);ctx.fill();ctx.strokeStyle=collected===3?'#ffe765':'#777';ctx.lineWidth=5;ctx.beginPath();ctx.arc(exit.x,exit.y,26,0,Math.PI*2);ctx.stroke();
+// keys
+for(const k of keyspots)if(!k.taken){ctx.fillStyle='#f3dc68';ctx.beginPath();ctx.arc(k.x,k.y,12,0,Math.PI*2);ctx.fill();ctx.fillRect(k.x-3,k.y+8,6,23);ctx.fillStyle='#8f7729';ctx.fillRect(k.x+3,k.y+20,8,5);ctx.fillRect(k.x+3,k.y+27,14,5)}
+// character
+function person(p,body,outline,angle){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(angle);ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(-5,12,20,12,0,0,Math.PI*2);ctx.fill();ctx.fillStyle=body;ctx.beginPath();ctx.arc(0,0,p.r,0,Math.PI*2);ctx.fill();ctx.strokeStyle=outline;ctx.lineWidth=3;ctx.stroke();ctx.fillStyle='#f0cf9e';ctx.beginPath();ctx.arc(7,-4,7,0,Math.PI*2);ctx.fill();ctx.restore()}
+person(player,'#6bc3c7','#2a6d74',player.angle);person(neighbor,'#8f5a42','#432d25',neighbor.angle);
+// face icon neighbor
+ctx.fillStyle='#e8c49b';ctx.beginPath();ctx.arc(neighbor.x+9,neighbor.y-5,5,0,Math.PI*2);ctx.fill();ctx.fillStyle='#111';ctx.fillRect(neighbor.x+11,neighbor.y-7,3,3);
+// vision cone
+ctx.save();ctx.translate(neighbor.x,neighbor.y);ctx.rotate(neighbor.angle);ctx.globalAlpha=.12+neighbor.alert*.12;ctx.fillStyle='#d9d18a';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(220,-70);ctx.lineTo(220,70);ctx.closePath();ctx.fill();ctx.restore();
+ctx.restore();}
+function loop(t){let dt=Math.min(.033,(t-last)/1000||0);last=t;update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+document.getElementById('start').addEventListener('click',()=>{document.getElementById('intro').style.display='none';started=true});document.getElementById('action').addEventListener('pointerdown',()=>actionPressed=true);addEventListener('keydown',e=>{if(e.key.toLowerCase()==='e')interact()});
+</script>
+</body></html>
